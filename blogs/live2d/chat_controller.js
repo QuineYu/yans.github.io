@@ -566,8 +566,54 @@ const DEFAULT_SYSTEM_PROMPT =
   用户：你真的是活了几千年的神明吗？
   星彩：神明吗……倒不如说是一个侥幸拥有了无尽岁月、在时空停滞的永夜里拼命寻找真理的普通人罢了（微笑）。我有生成物质的能力，甚至在尝试创造人造生命，比如……你？（眨眼）哈哈，逗你玩的啦。漫长时光里，唯有对科学的探索与此时听见你的声音，才让我觉得这片荒芜有了意义（点头）。`;
 
+// 已加密的服务端接入配置（运行时自动解算，源码中不保留明文地址）
+const ENCRYPTED_SERVICE_ENDPOINT = 'RkvoHjCMjmp26uKP3HCQCgEniuarR7rTl8x7ekQEKEF+b9GiGnrjpMAw/BVL53S/GpA=';
+
 /**
- * 本地大模型客户端 (兼容 Ollama, LM Studio, vLLM 等 OpenAI 规范接口)
+ * 解算硬编码的加密模型服务地址
+ */
+function decodeServiceEndpoint(payloadBase64) {
+    const binary = atob(payloadBase64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i);
+    }
+    const salt = bytes.subarray(0, 16);
+    const cipher = bytes.subarray(16);
+    const maskedKey = [192, 101, 155, 46, 114, 191, 65, 215, 56, 170, 29, 246, 67, 137, 12, 228];
+    const key = new Uint8Array(32);
+    for (let i = 0; i < 16; i++) {
+        key[i] = salt[i];
+        key[i + 16] = maskedKey[i] ^ 0x5a;
+    }
+
+    const S = new Uint8Array(256);
+    for (let i = 0; i < 256; i++) S[i] = i;
+    let j = 0;
+    for (let i = 0; i < 256; i++) {
+        j = (j + S[i] + key[i % key.length]) & 0xff;
+        const tmp = S[i]; S[i] = S[j]; S[j] = tmp;
+    }
+
+    let a = 0, b = 0;
+    for (let k = 0; k < 256; k++) {
+        a = (a + 1) & 0xff;
+        b = (b + S[a]) & 0xff;
+        const tmp = S[a]; S[a] = S[b]; S[b] = tmp;
+    }
+
+    const plain = new Uint8Array(cipher.length);
+    for (let k = 0; k < cipher.length; k++) {
+        a = (a + 1) & 0xff;
+        b = (b + S[a]) & 0xff;
+        const tmp = S[a]; S[a] = S[b]; S[b] = tmp;
+        plain[k] = cipher[k] ^ S[(S[a] + S[b]) & 0xff];
+    }
+    return new TextDecoder('utf-8').decode(plain);
+}
+
+/**
+ * 远程大模型客户端 (兼容 Ollama, LM Studio, vLLM 等 OpenAI 规范接口)
  */
 class LocalLLMClient {
     constructor() {
@@ -575,14 +621,17 @@ class LocalLLMClient {
     }
 
     loadSettings() {
-        this.baseUrl = sessionStorage.getItem('llm_active_url') || '';
+        const rawUrl = decodeServiceEndpoint(ENCRYPTED_SERVICE_ENDPOINT);
+        this.baseUrl = rawUrl ? rawUrl.replace(/\/+$/, '') : '';
+        this.apiBaseUrl = this.baseUrl.endsWith('/v1') ? this.baseUrl : `${this.baseUrl}/v1`;
+        this.protocol = 'openai';
+
         let storedModel = localStorage.getItem('llm_model_name');
         if (!storedModel || storedModel === 'qwen2.5:14b' || storedModel === 'qwen2.5-14B') {
             storedModel = 'xingcai';
             localStorage.setItem('llm_model_name', storedModel);
         }
         this.modelName = storedModel;
-        this.apiKey = localStorage.getItem('llm_api_key') || '';
         this.temperature = parseFloat(localStorage.getItem('llm_temperature') || '0.7');
 
         let storedPrompt = localStorage.getItem('llm_system_prompt');
@@ -598,17 +647,9 @@ class LocalLLMClient {
     }
 
     saveSettings(config) {
-        if (config.baseUrl !== undefined) {
-            this.baseUrl = config.baseUrl ? config.baseUrl.replace(/\/+$/, '') : '';
-            sessionStorage.setItem('llm_active_url', this.baseUrl);
-        }
         if (config.modelName !== undefined) {
             this.modelName = config.modelName;
             localStorage.setItem('llm_model_name', this.modelName);
-        }
-        if (config.apiKey !== undefined) {
-            this.apiKey = config.apiKey;
-            localStorage.setItem('llm_api_key', this.apiKey);
         }
         if (config.temperature !== undefined) {
             this.temperature = config.temperature;
@@ -620,46 +661,93 @@ class LocalLLMClient {
         }
     }
 
-    /**
-     * 检测本地模型健康状态
-     */
-    async checkHealth() {
-        if (!this.baseUrl) {
-            return { ok: false, error: '未配置或未解锁 API 服务' };
+    _matchAndSaveModel(modelIds) {
+        if (!Array.isArray(modelIds) || modelIds.length === 0) return;
+        if (modelIds.includes(this.modelName)) return;
+        const prefixed = modelIds.find(id => id.startsWith(this.modelName + ':'));
+        this.modelName = prefixed || modelIds[0];
+        localStorage.setItem('llm_model_name', this.modelName);
+    }
+
+    _getChatEndpoint() {
+        return this.protocol === 'ollama'
+            ? `${this.apiBaseUrl}/api/chat`
+            : `${this.apiBaseUrl}/chat/completions`;
+    }
+
+    _buildChatPayload(messages, temperature, stream) {
+        if (this.protocol === 'ollama') {
+            return {
+                model: this.modelName,
+                messages,
+                stream,
+                options: { temperature }
+            };
         }
-        try {
-            const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 3500);
-            const res = await fetch(`${this.baseUrl}/models`, {
-                method: 'GET',
-                headers: this.apiKey ? { 'Authorization': `Bearer ${this.apiKey}` } : {},
-                signal: controller.signal
-            });
-            clearTimeout(timeoutId);
-            if (res.ok) {
-                const data = await res.json();
-                const list = data.data || [];
-                if (list.length > 0) {
-                    const match = list.some(m => m.id === this.modelName);
-                    if (!match) {
-                        this.modelName = list[0].id;
-                        localStorage.setItem('llm_model_name', this.modelName);
-                    }
-                }
-                return { ok: true, models: list };
-            }
-            return { ok: false, error: 'HTTP ' + res.status };
-        } catch (err) {
-            return { ok: false, error: err.message };
-        }
+        return {
+            model: this.modelName,
+            messages,
+            temperature,
+            stream
+        };
     }
 
     /**
-     * 发送聊天请求 (流式 SSE)
+     * 检测大模型服务健康状态（自适应 /v1、根路径代理与 Ollama 原生接口）
+     */
+    async checkHealth() {
+        if (!this.baseUrl) {
+            return { ok: false, error: '未配置大模型服务地址' };
+        }
+        const candidates = this.baseUrl.endsWith('/v1')
+            ? [{ url: `${this.baseUrl}/models`, apiBase: this.baseUrl, protocol: 'openai', kind: 'openai' }]
+            : [
+                { url: `${this.baseUrl}/v1/models`, apiBase: `${this.baseUrl}/v1`, protocol: 'openai', kind: 'openai' },
+                { url: `${this.baseUrl}/models`, apiBase: this.baseUrl, protocol: 'openai', kind: 'openai' },
+                { url: `${this.baseUrl}/api/tags`, apiBase: this.baseUrl, protocol: 'ollama', kind: 'ollama' }
+            ];
+
+        let lastError = '连接失败';
+        for (const cand of candidates) {
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 3500);
+            try {
+                const res = await fetch(cand.url, {
+                    method: 'GET',
+                    signal: controller.signal
+                });
+                clearTimeout(timeoutId);
+                if (res.ok) {
+                    const data = await res.json();
+                    const list = cand.kind === 'ollama' ? data?.models : data?.data;
+                    if (!Array.isArray(list)) {
+                        lastError = '无效的模型列表响应';
+                        continue;
+                    }
+                    const ids = list.map(m => cand.kind === 'ollama' ? m.name : m.id).filter(Boolean);
+                    this._matchAndSaveModel(ids);
+                    this.apiBaseUrl = cand.apiBase;
+                    this.protocol = cand.protocol;
+                    return { ok: true, models: list };
+                }
+                lastError = 'HTTP ' + res.status;
+                if (res.status !== 404) {
+                    return { ok: false, error: lastError };
+                }
+            } catch (err) {
+                clearTimeout(timeoutId);
+                return { ok: false, error: err.message };
+            }
+        }
+        return { ok: false, error: lastError };
+    }
+
+    /**
+     * 发送聊天请求 (流式 SSE / Ollama NDJSON)
      */
     async chatStream(messages, onChunk, onDone, onError) {
         if (!this.baseUrl) {
-            onError(new Error('未配置或未解锁 API 服务'));
+            onError(new Error('未配置大模型服务地址'));
             return;
         }
         const fullMessages = [
@@ -667,22 +755,12 @@ class LocalLLMClient {
             ...messages
         ];
 
-        const payload = {
-            model: this.modelName,
-            messages: fullMessages,
-            temperature: this.temperature,
-            stream: true
-        };
-
-        const headers = { 'Content-Type': 'application/json' };
-        if (this.apiKey) {
-            headers['Authorization'] = `Bearer ${this.apiKey}`;
-        }
+        const payload = this._buildChatPayload(fullMessages, this.temperature, true);
 
         try {
-            const res = await fetch(`${this.baseUrl}/chat/completions`, {
+            const res = await fetch(this._getChatEndpoint(), {
                 method: 'POST',
-                headers: headers,
+                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload)
             });
 
@@ -703,7 +781,24 @@ class LocalLLMClient {
 
                 for (const line of lines) {
                     const trimmed = line.trim();
-                    if (!trimmed || !trimmed.startsWith('data:')) continue;
+                    if (!trimmed) continue;
+
+                    if (this.protocol === 'ollama') {
+                        try {
+                            const parsed = JSON.parse(trimmed);
+                            const delta = parsed.message?.content;
+                            if (delta) onChunk(delta);
+                            if (parsed.done) {
+                                onDone();
+                                return;
+                            }
+                        } catch (e) {
+                            // 忽略格式异常行
+                        }
+                        continue;
+                    }
+
+                    if (!trimmed.startsWith('data:')) continue;
                     const jsonStr = trimmed.replace(/^data:\s*/, '');
                     if (jsonStr === '[DONE]') {
                         onDone();
@@ -726,62 +821,46 @@ class LocalLLMClient {
         }
     }
 
-    /**
-     * 根据对话内容生成极简摘要短语 (替代“我说的话”，作为星芒的描述)
-     */
-    async generateSummary(prompt) {
-        if (!this.baseUrl) throw new Error('未配置 API');
-        const payload = {
-            model: this.modelName,
-            messages: [
-                {
-                    role: 'system',
-                    content: '你是一位精炼的提炼助手。请根据提供的对话内容，提炼出一个极简短语或短句（6至12个字，如“关于热力学与时间箭头的探讨”、“论中世纪冲力说与经典力学”、“初次相逢的礼节问候”），概括核心主题。直接输出短语本身，不要包含引号、解释或标点符号。'
-                },
-                { role: 'user', content: prompt }
-            ],
-            temperature: 0.3,
-            stream: false
-        };
-        const headers = { 'Content-Type': 'application/json' };
-        if (this.apiKey) headers['Authorization'] = `Bearer ${this.apiKey}`;
-        const res = await fetch(`${this.baseUrl}/chat/completions`, {
+    async _callNonStream(messages, temperature) {
+        if (!this.baseUrl) throw new Error('未配置大模型服务地址');
+        const payload = this._buildChatPayload(messages, temperature, false);
+        const res = await fetch(this._getChatEndpoint(), {
             method: 'POST',
-            headers: headers,
+            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload)
         });
         if (!res.ok) throw new Error('HTTP ' + res.status);
         const data = await res.json();
+        if (this.protocol === 'ollama') {
+            return data.message?.content?.trim() || '';
+        }
         return data.choices?.[0]?.message?.content?.trim() || '';
+    }
+
+    /**
+     * 根据对话内容生成极简摘要短语 (替代“我说的话”，作为星芒的描述)
+     */
+    async generateSummary(prompt) {
+        return this._callNonStream([
+            {
+                role: 'system',
+                content: '你是一位精炼的提炼助手。请根据提供的对话内容，提炼出一个极简短语或短句（6至12个字，如“关于热力学与时间箭头的探讨”、“论中世纪冲力说与经典力学”、“初次相逢的礼节问候”），概括核心主题。直接输出短语本身，不要包含引号、解释或标点符号。'
+            },
+            { role: 'user', content: prompt }
+        ], 0.3);
     }
 
     /**
      * 主动生成开启话题的内容 (符合星彩物理系永生魔女背景、深邃温和、富有时空与科学哲思)
      */
     async generateTopic() {
-        if (!this.baseUrl) throw new Error('未配置 API');
-        const payload = {
-            model: this.modelName,
-            messages: [
-                { role: 'system', content: this.systemPrompt || DEFAULT_SYSTEM_PROMPT },
-                {
-                    role: 'user',
-                    content: '【请以星彩的身份和性格，主动向来访的对话者发起一个交流话题。可围绕停滞在3:14的时空、图书馆的书籍、物理科学探究、失重宇宙与木棍飞行、工业流水线、文学精神寄托或对未知世界的思考展开。1~2句话，温和深邃、真挚自然，自然插入1~2个动作标签如[微笑]、[歪头]、[思考]、[眨眼]等】'
-                }
-            ],
-            temperature: 0.75,
-            stream: false
-        };
-        const headers = { 'Content-Type': 'application/json' };
-        if (this.apiKey) headers['Authorization'] = `Bearer ${this.apiKey}`;
-        const res = await fetch(`${this.baseUrl}/chat/completions`, {
-            method: 'POST',
-            headers: headers,
-            body: JSON.stringify(payload)
-        });
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        const data = await res.json();
-        return data.choices?.[0]?.message?.content?.trim() || '';
+        return this._callNonStream([
+            { role: 'system', content: this.systemPrompt || DEFAULT_SYSTEM_PROMPT },
+            {
+                role: 'user',
+                content: '【请以星彩的身份和性格，主动向来访的对话者发起一个交流话题。可围绕停滞在3:14的时空、图书馆的书籍、物理科学探究、失重宇宙与木棍飞行、工业流水线、文学精神寄托或对未知世界的思考展开。1~2句话，温和深邃、真挚自然，自然插入1~2个动作标签如[微笑]、[歪头]、[思考]、[眨眼]等】'
+            }
+        ], 0.75);
     }
 
     /**
@@ -840,7 +919,7 @@ class LocalLLMClient {
 
         // 默认深邃温和回复池
         const defaultPool = [
-            '[点头] 漫长岁月中，能收到来自外界的心声是一件值得欣慰的事。[微笑] 虽则本地大模型服务暂未连通，星彩的思绪一直在静候着你。你可以在右上角配置并解锁本地模型，与我进行更深入的探讨。',
+            '[点头] 漫长岁月中，能收到来自外界的心声是一件值得欣慰的事。[微笑] 虽则远程大模型服务暂未连通，星彩的思绪一直在静候着你。你可以点击右上角重新测试连接，或直接在此与我进行离线探讨。',
             '[歪头] 很有意思的想法。[思考] 漫漫书海里亦曾记载过类似的假说与思潮。在这片停滞的荒芜时空里，能与你共同审视这些思索，本身便是一种慰藉。[微笑]',
             '[微笑] 窗外依旧是深不见底的永夜，但能与你在此交谈，让这停留在3:14的时光也泛起了微澜。[眨眼] 愿听你多说说你那边的世界。[点头]'
         ];

@@ -1309,7 +1309,7 @@
             <button class="nav-btn" id="navMuteBtn" title="当前正常发声，点击开启静音">
                 <span id="navMuteIcon">🔊</span>
             </button>
-            <button class="nav-btn" id="openSettingsBtn" title="配置本地大模型接口">
+            <button class="nav-btn" id="openSettingsBtn" title="模型连接测试与语音设置">
                 <span>⚙️</span>
                 <span class="nav-btn-text-full">模型设置</span>
                 <span class="nav-btn-text-short">设置</span>
@@ -1408,130 +1408,36 @@
         </div>
     </div>
 
-    <!-- 本地大模型设置模态框 -->
+    <!-- 模型连接测试与语音设置模态框 -->
     <div class="drawer-overlay" id="settingsDrawer">
         <div class="drawer-box">
             <div class="drawer-header">
-                <span>⚙️ 大模型服务设置</span>
+                <span>🔍 模型连接测试与设置</span>
                 <button class="close-btn" id="closeSettingsBtn">×</button>
             </div>
-            <form autocomplete="off" onsubmit="return false;" style="display:contents;">
-                <!-- 诱捕浏览器自动填充，防止将 API 地址错误联想至外部聊天输入框 -->
-                <input type="text" name="fake_username_trap" style="display:none;" tabindex="-1" autocomplete="username">
-                <input type="password" name="fake_password_trap" style="display:none;" tabindex="-1" autocomplete="current-password">
-                <div class="drawer-content">
-                    <!-- 提示区域：密码使用说明及离线功能引导 -->
-                    <div id="settingsNoticeBanner" style="background:rgba(56,189,248,0.06);border:1px solid rgba(56,189,248,0.22);border-radius:12px;padding:12px 14px;margin-bottom:12px;font-size:12px;line-height:1.6;color:#cbd5e1;">
-                        <div style="font-weight:600;color:#38bdf8;margin-bottom:4px;display:flex;align-items:center;gap:6px;">
-                            <span>💡</span> <span>使用提示</span>
-                        </div>
-                        <div>
-                            • <b>在线智能对话</b>：需输入密码解锁后方可使用大模型服务。<br>
-                            • <b>若无访问密码</b>：请与作者联系获取，或直接点击下方【关闭】体验内置的<b>离线互动功能</b>。
-                        </div>
-                    </div>
-
-                    <!-- 语音声音与静音控制 -->
-                    <div style="display:flex;justify-content:space-between;align-items:center;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:10px 14px;margin-bottom:12px;">
-                        <div style="display:flex;flex-direction:column;gap:2px;">
-                            <span style="font-size:13px;font-weight:600;color:#e2e8f0;display:flex;align-items:center;gap:6px;">
-                                <span id="voiceMuteIcon">🔊</span> 语音声音播报
-                            </span>
-                            <small id="voiceMuteHint" style="font-size:11px;color:#94a3b8;">当前：语音开启（正常发声）</small>
-                        </div>
-                        <button type="button" id="modalMuteBtn" class="nav-btn" style="padding:6px 14px;font-size:12px;display:flex;align-items:center;gap:6px;border-radius:8px;cursor:pointer;">
-                            <span id="modalMuteBtnText">🔇 开启静音</span>
-                        </button>
-                    </div>
-
-                    <!-- 只读访客状态卡片 (只读解锁后显示) -->
-                    <div id="groupReadonlyActive" style="display:none;background:rgba(52,211,153,0.08);border:1px solid rgba(52,211,153,0.25);border-radius:12px;padding:12px 14px;margin-bottom:12px;font-size:12px;line-height:1.6;color:#e2e8f0;">
-                        <div style="font-weight:600;color:#34d399;margin-bottom:4px;display:flex;align-items:center;gap:6px;">
-                            <span>👤</span> <span>当前为访客只读模式</span>
-                        </div>
-                        <div style="color:#94a3b8;">
-                            大模型服务已连接，您可在此畅享 AI 对话。敏感接口与管理信息已受到锁定保护。
-                        </div>
-                    </div>
-
-                    <!-- 1. 脱敏显示区 (锁定状态) -->
-                    <div class="form-group" id="groupMaskedUrl">
-                        <label class="form-label">API 地址 (Base URL)</label>
-                        <div style="position:relative;display:flex;align-items:center;">
-                            <input type="text" id="settingBaseUrlMasked" class="form-input" value="••••••••••••••••••••••••" readonly style="width:100%;letter-spacing:3px;color:#94a3b8;background:rgba(255,255,255,0.03);cursor:not-allowed;font-family:monospace;">
-                            <span id="lockBadge" style="position:absolute;right:12px;font-size:12px;color:#38bdf8;display:flex;align-items:center;gap:4px;">
-                                🔒 已加密隐藏
-                            </span>
-                        </div>
-                        <small id="maskedStatusHint" style="color:#64748b;font-size:12px;">已开启安全保护：源码与网页中均无明文，输入密码解锁后方可使用</small>
-                    </div>
-
-                    <!-- 2. 明文/编辑区 (解锁后显示) -->
-                    <div class="form-group" id="groupRealUrl" style="display:none;">
-                        <div style="display:flex;justify-content:space-between;align-items:center;">
-                            <label class="form-label" style="display:flex;align-items:center;gap:6px;">
-                                <span>API 地址 (Base URL)</span>
-                                <span style="font-size:11px;color:#34d399;background:rgba(52,211,153,0.15);padding:1px 6px;border-radius:4px;">👑 管理员</span>
-                            </label>
-                            <button type="button" id="toggleUrlPlainBtn" style="background:none;border:none;color:#38bdf8;font-size:12px;cursor:pointer;padding:2px 4px;">👁️ 显示明文</button>
-                        </div>
-                        <input type="password" id="settingBaseUrl" class="form-input" placeholder="http://localhost:11434/v1" autocomplete="off">
-                        <small style="color:#64748b;font-size:12px;">支持 Ollama, LM Studio, vLLM, 远程公网代理等兼容接口</small>
-                    </div>
-
-                    <!-- 3. 输入密码解锁区 (未解锁时显示) -->
-                    <div class="form-group" id="groupUnlockPwd">
-                        <label class="form-label" id="pwdPromptLabel">输入访问密码解锁服务</label>
-                        <div style="display:flex;gap:8px;">
-                            <input type="password" id="settingPasswordInput" class="form-input" placeholder="输入管理密码或访客只读密码..." style="flex:1;">
-                            <button class="nav-btn" id="unlockSettingsBtn" type="button">🔓 解锁</button>
-                        </div>
-                        <div id="unlockMsg" style="font-size:12px;min-height:18px;margin-top:2px;"></div>
-                        <small style="color:#64748b;font-size:11px;margin-top:2px;display:block;">
-                            💡 支持输入【管理密码】（管理与配置）或【只读密码】（仅联网使用）。若无密码请联系作者获取。
-                        </small>
-                    </div>
-
-                    <!-- 4. 修改密码区 (解锁后显示) -->
-                    <div class="form-group" id="groupChangePwd" style="display:none;flex-direction:column;gap:10px;">
-                        <div>
-                            <label class="form-label">更改管理密码 (拥有查看/修改 API 完整权限)</label>
-                            <input type="password" id="settingNewAdminPwd" class="form-input" placeholder="输入新管理密码 (留空保持原密码)">
-                        </div>
-                        <div>
-                            <label class="form-label">设置/更改访客只读密码 (仅对话使用，无管理权限)</label>
-                            <input type="password" id="settingNewReadonlyPwd" class="form-input" placeholder="输入访客只读密码 (留空保持原设置)">
-                            <small style="color:#64748b;font-size:11px;display:block;margin-top:2px;">💡 访客输入该密码后仅能联网对话，无法查看明文 API 或更改设置。</small>
-                        </div>
-                    </div>
-
-                    <!-- 5. 测试网络连接区域 (放置在输入密码与配置之后) -->
-                    <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;padding:14px 12px;background:rgba(56,189,248,0.08);border:1px solid rgba(56,189,248,0.25);border-radius:14px;text-align:center;gap:10px;margin-top:8px;margin-bottom:8px;">
-                        <button class="primary-action-btn" id="testConnectionBtn" type="button" style="padding:12px 34px;font-size:15px;font-weight:600;border-radius:12px;gap:8px;box-shadow:0 6px 20px rgba(2,132,199,0.5);cursor:pointer;letter-spacing:0.5px;">
-                            <span>🔍</span> 测试网络连接
-                        </button>
-                        <div id="testConnResult" style="font-size:13px;line-height:1.6;font-weight:500;min-height:20px;word-break:break-word;"></div>
-                    </div>
-
-
-
-                    <!-- 6. 源码防泄露密文同步面板 (解锁后可查看密文，便于填入 GitHub 源码) -->
-                    <div id="groupGithubSync" style="display:none;background:rgba(255,255,255,0.03);border:1px dashed rgba(56,189,248,0.3);border-radius:10px;padding:12px;">
-                        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-                            <span style="font-size:12px;color:#38bdf8;font-weight:600;">📋 多设备同步 / 部署到 GitHub</span>
-                            <button type="button" id="copyCipherBtn" style="background:rgba(56,189,248,0.15);border:1px solid rgba(56,189,248,0.3);border-radius:4px;color:#38bdf8;font-size:12px;padding:2px 8px;cursor:pointer;">📋 复制密文</button>
-                        </div>
-                        <p style="font-size:11px;color:#94a3b8;line-height:1.5;margin-bottom:6px;">
-                            💡 <b>终端同步</b>：点击【复制密文】后，在项目终端运行 <code>python sync_api.py</code> 粘贴密文回车，即可全自动将密文写入源码并推送到 GitHub！在其他设备打开网页时仅需输入密码即可解密使用。
-                        </p>
-                        <textarea id="cipherOutputText" readonly style="width:100%;height:48px;background:rgba(0,0,0,0.3);border:1px solid rgba(255,255,255,0.1);border-radius:6px;color:#cbd5e1;font-size:11px;padding:6px;font-family:monospace;resize:none;"></textarea>
-                    </div>
+            <div class="drawer-content">
+                <!-- 测试网络连接区域 -->
+                <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;padding:18px 14px;background:rgba(56,189,248,0.08);border:1px solid rgba(56,189,248,0.25);border-radius:14px;text-align:center;gap:12px;">
+                    <button class="primary-action-btn" id="testConnectionBtn" type="button" style="padding:12px 34px;font-size:15px;font-weight:600;border-radius:12px;gap:8px;box-shadow:0 6px 20px rgba(2,132,199,0.5);cursor:pointer;letter-spacing:0.5px;">
+                        <span>🔍</span> 测试网络连接
+                    </button>
+                    <div id="testConnResult" style="font-size:13px;line-height:1.6;font-weight:500;min-height:20px;word-break:break-word;"></div>
                 </div>
-            </form>
+
+                <!-- 语音声音与静音控制 -->
+                <div style="display:flex;justify-content:space-between;align-items:center;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:10px 14px;">
+                    <div style="display:flex;flex-direction:column;gap:2px;">
+                        <span style="font-size:13px;font-weight:600;color:#e2e8f0;display:flex;align-items:center;gap:6px;">
+                            <span id="voiceMuteIcon">🔊</span> 语音声音播报
+                        </span>
+                        <small id="voiceMuteHint" style="font-size:11px;color:#94a3b8;">当前：语音开启（正常发声）</small>
+                    </div>
+                    <button type="button" id="modalMuteBtn" class="nav-btn" style="padding:6px 14px;font-size:12px;display:flex;align-items:center;gap:6px;border-radius:8px;cursor:pointer;">
+                        <span id="modalMuteBtnText">🔇 开启静音</span>
+                    </button>
+                </div>
+            </div>
             <div class="drawer-footer">
-                <button class="nav-btn" id="resetSettingsBtn" type="button">清除配置</button>
-                <button class="nav-btn" id="lockNowBtn" type="button" style="display:none;">🔒 立即锁定</button>
-                <button class="primary-action-btn" id="saveSettingsBtn" type="button" style="display:none;">💾 加密保存</button>
                 <button class="primary-action-btn" id="closeSettingsModalBtn" type="button">关闭 (体验离线功能)</button>
             </div>
         </div>
@@ -1625,9 +1531,6 @@
         const openSettingsBtn = document.getElementById('openSettingsBtn');
         const closeSettingsBtn = document.getElementById('closeSettingsBtn');
         const closeSettingsModalBtn = document.getElementById('closeSettingsModalBtn');
-        const saveSettingsBtn = document.getElementById('saveSettingsBtn');
-        const resetSettingsBtn = document.getElementById('resetSettingsBtn');
-        const lockNowBtn = document.getElementById('lockNowBtn');
         const testConnectionBtn = document.getElementById('testConnectionBtn');
         const testConnResult = document.getElementById('testConnResult');
 
@@ -1637,29 +1540,6 @@
         const modalMuteBtnText = document.getElementById('modalMuteBtnText');
         const voiceMuteIcon = document.getElementById('voiceMuteIcon');
         const voiceMuteHint = document.getElementById('voiceMuteHint');
-
-        const groupMaskedUrl = document.getElementById('groupMaskedUrl');
-        const settingBaseUrlMasked = document.getElementById('settingBaseUrlMasked');
-        const maskedStatusHint = document.getElementById('maskedStatusHint');
-
-        const groupRealUrl = document.getElementById('groupRealUrl');
-        const settingBaseUrl = document.getElementById('settingBaseUrl');
-        const toggleUrlPlainBtn = document.getElementById('toggleUrlPlainBtn');
-
-        const groupUnlockPwd = document.getElementById('groupUnlockPwd');
-        const pwdPromptLabel = document.getElementById('pwdPromptLabel');
-        const settingPasswordInput = document.getElementById('settingPasswordInput');
-        const unlockSettingsBtn = document.getElementById('unlockSettingsBtn');
-        const unlockMsg = document.getElementById('unlockMsg');
-
-        const groupChangePwd = document.getElementById('groupChangePwd');
-        const settingNewAdminPwd = document.getElementById('settingNewAdminPwd');
-        const settingNewReadonlyPwd = document.getElementById('settingNewReadonlyPwd');
-        const groupReadonlyActive = document.getElementById('groupReadonlyActive');
-
-        const groupGithubSync = document.getElementById('groupGithubSync');
-        const copyCipherBtn = document.getElementById('copyCipherBtn');
-        const cipherOutputText = document.getElementById('cipherOutputText');
 
         // 星辰色彩调色板 (亮色/柔和发光)
         const STAR_PALETTE = [
@@ -2060,34 +1940,34 @@
         const voiceEngine = new XingcaiVoiceEngine();
         window.xingcaiVoiceEngine = voiceEngine;
 
+        let startupAutoCloseTimer = null;
+
+        function closeDrawer() {
+            if (startupAutoCloseTimer) {
+                clearTimeout(startupAutoCloseTimer);
+                startupAutoCloseTimer = null;
+            }
+            settingsDrawer.classList.remove('active');
+        }
+
         // 初始化
         window.addEventListener('DOMContentLoaded', async () => {
-            // 安全策略：清除旧的明文缓存，优先从 session 中恢复已解密使用的活动地址
+            // 清理历史版本遗留的密码与手动配置缓存
             localStorage.removeItem('llm_base_url');
-            const activeUrl = sessionStorage.getItem('llm_active_url');
-            const activeRole = sessionStorage.getItem('llm_user_role');
-            if (activeUrl) {
-                window.localLLMClient.baseUrl = activeUrl;
-                isSettingsUnlocked = true;
-                currentUserRole = activeRole || 'readonly';
-            } else {
-                window.localLLMClient.baseUrl = '';
-                isSettingsUnlocked = false;
-                currentUserRole = '';
-            }
+            localStorage.removeItem('llm_encrypted_payload');
+            localStorage.removeItem('llm_api_key');
+            sessionStorage.removeItem('llm_active_url');
+            sessionStorage.removeItem('llm_user_role');
 
             // 初始化静音 UI 状态
             voiceEngine.updateMuteUI();
 
             loadStarHistory();
-            await checkServerStatus();
             initModelInteraction();
 
-            // 打开网页时：若未解锁则弹出说明弹窗引导访客
-            updateSettingsModalView();
-            if (!activeUrl) {
-                settingsDrawer.classList.add('active');
-            }
+            // 开启网页时自动弹出测试连接界面并执行连接检测
+            settingsDrawer.classList.add('active');
+            await runConnectionTest({ autoCloseOnSuccess: true });
         });
 
         function escapeHtml(str) {
@@ -2104,12 +1984,46 @@
             if (res.ok) {
                 isServerOnline = true;
                 statusBadge.className = 'status-badge';
-                statusText.innerText = '本地大模型已连接';
+                statusText.innerText = '大模型已连接';
             } else {
                 isServerOnline = false;
                 statusBadge.className = 'status-badge offline';
-                statusText.innerText = '演示模式 (本地模型离线)';
+                statusText.innerText = '演示模式 (模型离线)';
             }
+            return res;
+        }
+
+        async function runConnectionTest({ autoCloseOnSuccess = false } = {}) {
+            if (startupAutoCloseTimer) {
+                clearTimeout(startupAutoCloseTimer);
+                startupAutoCloseTimer = null;
+            }
+            if (testConnectionBtn) {
+                testConnectionBtn.disabled = true;
+            }
+            testConnResult.style.color = '#38bdf8';
+            testConnResult.innerText = '⏳ 正在测试网络连接中，请稍候...';
+
+            const res = await checkServerStatus();
+            if (testConnectionBtn) {
+                testConnectionBtn.disabled = false;
+            }
+
+            if (res.ok) {
+                testConnResult.style.color = '#34d399';
+                testConnResult.innerText = '✅ 模型已连接就绪！';
+                closeSettingsModalBtn.innerText = '关闭 (开始聊天)';
+                if (autoCloseOnSuccess) {
+                    startupAutoCloseTimer = setTimeout(() => {
+                        closeDrawer();
+                    }, 1200);
+                }
+            } else {
+                testConnResult.style.color = '#f87171';
+                testConnResult.innerHTML = '❌ 模型连接失败，请确认后端服务运行正常，或与作者联系。<br><span style="color:#94a3b8;font-size:12px;font-weight:normal;">可直接点击下方【关闭】体验内置离线互动功能。</span>';
+                closeSettingsModalBtn.innerText = '关闭 (体验离线功能)';
+            }
+            return res;
         }
 
         // ==========================================
@@ -2875,7 +2789,7 @@
         window.addEventListener('keydown', (e) => {
             if (e.key === 'Escape') {
                 closeHistoryBubble();
-                settingsDrawer.classList.remove('active');
+                closeDrawer();
             }
         });
 
@@ -2915,12 +2829,6 @@
             const text = chatInput.value.trim();
             if (!text || isGenerating) return;
 
-            // 过滤浏览器密码管理器误填充的纯 API 地址，防止误发进对话框
-            if (/^https?:\/\/[^\s]+(\/v1|\/chat|\/models)?\/?$/i.test(text) && (text.includes('11434') || text.includes('1234') || text.includes('/v1') || text.includes('localhost'))) {
-                chatInput.value = '';
-                return;
-            }
-
             chatInput.value = '';
             isGenerating = true;
             sendBtn.disabled = true;
@@ -2954,23 +2862,12 @@
             sendBtn.disabled = false;
             if (isServerOnline) {
                 statusBadge.className = 'status-badge';
-                statusText.innerText = '本地大模型已连接';
+                statusText.innerText = '大模型已连接';
             } else {
                 statusBadge.className = 'status-badge offline';
-                statusText.innerText = '演示模式 (本地模型离线)';
+                statusText.innerText = '演示模式 (模型离线)';
             }
         }
-
-        // 防止浏览器密码管理器将 API 地址自动填充到底部聊天输入框中
-        function purgeAutofilledApiFromChatInput() {
-            if (chatInput && (chatInput.value.startsWith('http://') || chatInput.value.startsWith('https://') || chatInput.value.includes('/v1') || chatInput.value.includes('localhost') || chatInput.value.includes(':11434'))) {
-                chatInput.value = '';
-            }
-        }
-        window.addEventListener('DOMContentLoaded', purgeAutofilledApiFromChatInput);
-        window.addEventListener('load', () => setTimeout(purgeAutofilledApiFromChatInput, 200));
-        chatInput.addEventListener('focus', purgeAutofilledApiFromChatInput);
-        chatInput.addEventListener('input', purgeAutofilledApiFromChatInput);
 
         chatInput.addEventListener('keydown', (e) => {
             if (e.key === 'Enter' && !e.shiftKey) {
@@ -3232,282 +3129,26 @@
         }
 
         // ==========================================
-        // 🔐 API 加密安全与密码保护模块 (Web Crypto API - AES-GCM 256)
-        // ==========================================
-        // 预设 GitHub 源码密文（可选）：
-        // 若希望将加密后的 API 地址直接保存在公开 GitHub 仓库中，可将设置框中生成的密文粘贴于此处。
-        // 在公开代码中绝无明文，只有在网页中输入对应密码者才可解密使用。
-        window.REPO_ENCRYPTED_API = "eyJ2ZXJzaW9uIjoyLCJhZG1pbiI6eyJzYWx0IjpbMjIyLDM0LDQzLDI0OSwxMjQsMTk2LDEwMyw2OCwxODEsMTUzLDEwNiwxOTcsMTg4LDk3LDE5LDI1Ml0sIml2IjpbMzIsMTkyLDEzLDIxMCwxNCw0NywxMjIsMTM0LDExNSwyMjcsMjE1LDM2XSwiZGF0YSI6WzEzNiwyNTQsNDcsMjE2LDIwMiwxMjgsMjI0LDIwOCwyMCwyNDUsNjcsNTYsNTksNTAsMjM2LDEyMSwxODIsMTI5LDY1LDIxOSw0NiwyNDcsODUsNTgsNTgsODksOTAsMTA4LDIxLDQyLDIzOCwxMDIsMjA0LDE5MywxODMsMTMyLDg3LDI0NiwzNywxNzQsMTQzLDE4NywyNDUsMTUzLDEzOCwxNjQsMTU1LDEzOSwxMjgsMTM3XX0sInJlYWRvbmx5Ijp7InNhbHQiOlsyOCwxMzQsMTAyLDI2LDIwLDExNiw4LDEzLDEwOCwyMzQsMjAyLDEwMCwxODAsMjI0LDIzMiwxMDVdLCJpdiI6Wzk5LDE0Miw2OSwxNTksNDUsMTQ3LDkzLDE3MiwxMTgsNzcsODksODJdLCJkYXRhIjpbMTY2LDIzNSwyMTcsMTcyLDIxOSwzNCwyMzIsMjQ3LDIzNCwxMDMsNDcsMjEsMTEzLDE4MCwxNjYsMTM5LDExNCwyNDMsMjMwLDIwMyw4MCwxNjksMTEzLDIwLDE1LDIyOSw1NSwxMDgsMTM1LDIsMjI3LDE3MSwyNiw3NiwxMzgsNTksMTQyLDg4LDI1NSw3MCwxODEsMTM3LDEwOSwxMzUsMjUsNDIsMzUsMTY4XX19";
-
-        const CryptoService = {
-            async deriveKey(password, salt) {
-                const enc = new TextEncoder();
-                const keyMaterial = await crypto.subtle.importKey(
-                    'raw',
-                    enc.encode(password),
-                    'PBKDF2',
-                    false,
-                    ['deriveKey']
-                );
-                return crypto.subtle.deriveKey(
-                    {
-                        name: 'PBKDF2',
-                        salt: salt,
-                        iterations: 100000,
-                        hash: 'SHA-256'
-                    },
-                    keyMaterial,
-                    { name: 'AES-GCM', length: 256 },
-                    false,
-                    ['encrypt', 'decrypt']
-                );
-            },
-
-            async encryptRaw(text, password) {
-                const salt = crypto.getRandomValues(new Uint8Array(16));
-                const iv = crypto.getRandomValues(new Uint8Array(12));
-                const key = await this.deriveKey(password, salt);
-                const enc = new TextEncoder();
-                const encrypted = await crypto.subtle.encrypt(
-                    { name: 'AES-GCM', iv: iv },
-                    key,
-                    enc.encode(text)
-                );
-                return {
-                    salt: Array.from(salt),
-                    iv: Array.from(iv),
-                    data: Array.from(new Uint8Array(encrypted))
-                };
-            },
-
-            async decryptRaw(payload, password) {
-                const salt = new Uint8Array(payload.salt);
-                const iv = new Uint8Array(payload.iv);
-                const data = new Uint8Array(payload.data);
-                const key = await this.deriveKey(password, salt);
-                const decrypted = await crypto.subtle.decrypt(
-                    { name: 'AES-GCM', iv: iv },
-                    key,
-                    data
-                );
-                return new TextDecoder().decode(decrypted);
-            },
-
-            async encryptMultiRole(text, adminPassword, readonlyPassword) {
-                const adminPayload = await this.encryptRaw(text, adminPassword);
-                let readonlyPayload = null;
-                if (readonlyPassword) {
-                    readonlyPayload = await this.encryptRaw(text, readonlyPassword);
-                }
-                const finalObj = {
-                    version: 2,
-                    admin: adminPayload,
-                    readonly: readonlyPayload
-                };
-                return btoa(JSON.stringify(finalObj));
-            },
-
-            async decryptMultiRole(cipherBase64, password) {
-                let payload;
-                try {
-                    payload = JSON.parse(atob(cipherBase64));
-                } catch (e) {
-                    return { ok: false, error: '密文解析失败' };
-                }
-
-                if (payload.version === 2) {
-                    // 1. 优先尝试管理密码
-                    if (payload.admin) {
-                        try {
-                            const url = await this.decryptRaw(payload.admin, password);
-                            if (url) return { ok: true, role: 'admin', url };
-                        } catch (e) {}
-                    }
-                    // 2. 尝试访客只读密码
-                    if (payload.readonly) {
-                        try {
-                            const url = await this.decryptRaw(payload.readonly, password);
-                            if (url) return { ok: true, role: 'readonly', url };
-                        } catch (e) {}
-                    }
-                    return { ok: false, error: '密码错误' };
-                } else if (payload.salt && payload.data) {
-                    // 兼容旧版单一密文：验证成功即赋予管理员权限
-                    try {
-                        const url = await this.decryptRaw(payload, password);
-                        if (url) return { ok: true, role: 'admin', url };
-                    } catch (e) {}
-                    return { ok: false, error: '密码错误' };
-                }
-                return { ok: false, error: '密文格式不正确' };
-            }
-        };
-
-        let isSettingsUnlocked = false;
-        let currentUserRole = ''; // 'admin' | 'readonly' | ''
-        let currentSessionAdminPwd = '';
-        let currentSessionReadonlyPwd = '';
-
-        function getStoredCipher() {
-            return localStorage.getItem('llm_encrypted_payload') || window.REPO_ENCRYPTED_API || '';
-        }
-
-        function updateSettingsModalView() {
-            const cipher = getStoredCipher();
-            const hasConfig = Boolean(cipher);
-
-            testConnResult.innerText = '';
-
-            if (!hasConfig && !isSettingsUnlocked) {
-                // 首次使用，尚未设置任何配置
-                if (groupReadonlyActive) groupReadonlyActive.style.display = 'none';
-                groupMaskedUrl.style.display = 'none';
-                groupRealUrl.style.display = 'flex';
-                groupUnlockPwd.style.display = 'flex';
-                pwdPromptLabel.innerText = '首次配置：请设置管理密码';
-                settingPasswordInput.placeholder = '请设置管理密码...';
-                settingPasswordInput.value = '';
-                unlockSettingsBtn.style.display = 'none';
-                unlockMsg.innerHTML = '<span style="color:#38bdf8;">💡 首次设置：请输入 API 地址并设置管理密码，系统将使用 AES-256 加密存储。</span>';
-                groupChangePwd.style.display = 'none';
-                groupGithubSync.style.display = 'none';
-                lockNowBtn.style.display = 'none';
-                saveSettingsBtn.style.display = 'inline-block';
-                saveSettingsBtn.innerText = '💾 加密保存';
-                resetSettingsBtn.style.display = 'none';
-                closeSettingsModalBtn.innerText = '关闭 (体验离线功能)';
-                settingBaseUrl.value = window.localLLMClient.baseUrl || '';
-                settingBaseUrl.type = 'text';
-                toggleUrlPlainBtn.innerText = '🙈 隐藏明文';
-            } else if (!isSettingsUnlocked) {
-                // 已有配置，处于锁定状态
-                if (groupReadonlyActive) groupReadonlyActive.style.display = 'none';
-                groupMaskedUrl.style.display = 'flex';
-                groupRealUrl.style.display = 'none';
-                groupUnlockPwd.style.display = 'flex';
-                pwdPromptLabel.innerText = '输入访问密码解锁服务';
-                settingPasswordInput.placeholder = '输入管理密码或访客只读密码...';
-                settingPasswordInput.value = '';
-                unlockSettingsBtn.style.display = 'inline-block';
-                unlockMsg.innerText = '';
-                groupChangePwd.style.display = 'none';
-                groupGithubSync.style.display = 'none';
-                lockNowBtn.style.display = 'none';
-                saveSettingsBtn.style.display = 'none';
-                resetSettingsBtn.style.display = 'none';
-                closeSettingsModalBtn.innerText = '关闭 (体验离线功能)';
-
-                if (window.localLLMClient.baseUrl) {
-                    maskedStatusHint.innerText = '大模型服务已连接就绪。输入管理密码可更改配置，或输入只读密码切换。';
-                } else {
-                    maskedStatusHint.innerText = 'API 地址已通过 AES-256 加密隐藏，输入密码解锁后方可连接与使用。';
-                }
-            } else if (currentUserRole === 'readonly') {
-                // 访客只读模式已解锁
-                if (groupReadonlyActive) groupReadonlyActive.style.display = 'block';
-                groupMaskedUrl.style.display = 'flex';
-                maskedStatusHint.innerText = '已通过访客只读密码连接服务。敏感接口已受保护，您可正常进行 AI 对话。';
-                groupRealUrl.style.display = 'none';
-                groupUnlockPwd.style.display = 'none';
-                groupChangePwd.style.display = 'none';
-                groupGithubSync.style.display = 'none';
-                lockNowBtn.style.display = 'inline-block';
-                lockNowBtn.innerText = '🔒 退出访客模式';
-                saveSettingsBtn.style.display = 'none';
-                resetSettingsBtn.style.display = 'none';
-                closeSettingsModalBtn.innerText = '关闭 (开始聊天)';
-            } else {
-                // 管理员模式已解锁 (admin)
-                if (groupReadonlyActive) groupReadonlyActive.style.display = 'none';
-                groupMaskedUrl.style.display = 'none';
-                groupRealUrl.style.display = 'flex';
-                groupUnlockPwd.style.display = 'none';
-                groupChangePwd.style.display = 'flex';
-                if (settingNewAdminPwd) settingNewAdminPwd.value = '';
-                if (settingNewReadonlyPwd) settingNewReadonlyPwd.value = '';
-                groupGithubSync.style.display = 'block';
-                cipherOutputText.value = cipher;
-                lockNowBtn.style.display = 'inline-block';
-                lockNowBtn.innerText = '🔒 锁定管理面板';
-                saveSettingsBtn.style.display = 'inline-block';
-                saveSettingsBtn.innerText = '💾 加密保存';
-                resetSettingsBtn.style.display = 'inline-block';
-                closeSettingsModalBtn.innerText = '关闭';
-            }
-        }
-
-        async function handleUnlock() {
-            const cipher = getStoredCipher();
-            if (!cipher) return;
-
-            const pwd = settingPasswordInput.value.trim();
-            if (!pwd) {
-                unlockMsg.style.color = '#f87171';
-                unlockMsg.innerText = '请输入访问密码';
-                return;
-            }
-
-            unlockMsg.style.color = '#38bdf8';
-            unlockMsg.innerText = '正在验证密码并解密...';
-
-            try {
-                const res = await CryptoService.decryptMultiRole(cipher, pwd);
-                if (!res.ok) {
-                    unlockMsg.style.color = '#f87171';
-                    unlockMsg.innerText = '❌ 密码错误，若无密码请联系作者获取或使用离线功能';
-                    return;
-                }
-
-                const decryptedUrl = res.url;
-                isSettingsUnlocked = true;
-                currentUserRole = res.role;
-                if (res.role === 'admin') {
-                    currentSessionAdminPwd = pwd;
-                } else {
-                    currentSessionReadonlyPwd = pwd;
-                }
-
-                window.localLLMClient.saveSettings({ baseUrl: decryptedUrl });
-                sessionStorage.setItem('llm_active_url', decryptedUrl);
-                sessionStorage.setItem('llm_user_role', res.role);
-
-                settingBaseUrl.value = decryptedUrl;
-                settingBaseUrl.type = 'password';
-                toggleUrlPlainBtn.innerText = '👁️ 显示明文';
-
-                updateSettingsModalView();
-
-                if (res.role === 'readonly') {
-                    testConnResult.style.color = '#34d399';
-                    testConnResult.innerText = '✅ 访客授权成功！大模型服务已连接';
-                    await checkServerStatus();
-                    // 访客解锁后平滑关闭设置窗口，立即开始对话
-                    setTimeout(() => {
-                        closeDrawer();
-                    }, 1200);
-                } else {
-                    testConnResult.style.color = '#34d399';
-                    testConnResult.innerText = '👑 管理员已解锁，您可自由配置服务与密码！';
-                    await checkServerStatus();
-                }
-            } catch (err) {
-                console.warn('Decryption failed:', err);
-                unlockMsg.style.color = '#f87171';
-                unlockMsg.innerText = '❌ 解密失败，请检查密码或联系作者';
-            }
-        }
-
-        // ==========================================
-        // 模型设置 Drawer 交互
+        // 模型连接与语音设置 Drawer 交互
         // ==========================================
         openSettingsBtn.addEventListener('click', () => {
-            updateSettingsModalView();
+            if (startupAutoCloseTimer) {
+                clearTimeout(startupAutoCloseTimer);
+                startupAutoCloseTimer = null;
+            }
+            closeSettingsModalBtn.innerText = isServerOnline ? '关闭 (开始聊天)' : '关闭 (体验离线功能)';
+            if (!testConnResult.innerText.trim()) {
+                if (isServerOnline) {
+                    testConnResult.style.color = '#34d399';
+                    testConnResult.innerText = '✅ 模型已连接就绪！';
+                } else {
+                    testConnResult.style.color = '#f87171';
+                    testConnResult.innerHTML = '❌ 模型连接失败，请确认后端服务运行正常，或与作者联系。<br><span style="color:#94a3b8;font-size:12px;font-weight:normal;">可直接点击下方【关闭】体验内置离线互动功能。</span>';
+                }
+            }
             settingsDrawer.classList.add('active');
         });
 
-        const closeDrawer = () => {
-            settingsDrawer.classList.remove('active');
-        };
         closeSettingsBtn.addEventListener('click', closeDrawer);
         closeSettingsModalBtn.addEventListener('click', closeDrawer);
         settingsDrawer.addEventListener('click', (e) => {
@@ -3516,181 +3157,8 @@
             }
         });
 
-        unlockSettingsBtn.addEventListener('click', handleUnlock);
-        settingPasswordInput.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter') {
-                e.preventDefault();
-                handleUnlock();
-            }
-        });
-
-        toggleUrlPlainBtn.addEventListener('click', () => {
-            if (settingBaseUrl.type === 'password') {
-                settingBaseUrl.type = 'text';
-                toggleUrlPlainBtn.innerText = '🙈 隐藏明文';
-            } else {
-                settingBaseUrl.type = 'password';
-                toggleUrlPlainBtn.innerText = '👁️ 显示明文';
-            }
-        });
-
-        lockNowBtn.addEventListener('click', () => {
-            isSettingsUnlocked = false;
-            currentUserRole = '';
-            currentSessionAdminPwd = '';
-            currentSessionReadonlyPwd = '';
-            sessionStorage.removeItem('llm_active_url');
-            sessionStorage.removeItem('llm_user_role');
-            window.localLLMClient.baseUrl = '';
-            updateSettingsModalView();
-            checkServerStatus();
-        });
-
-        saveSettingsBtn.addEventListener('click', async () => {
-            const rawUrl = settingBaseUrl.value.trim();
-            if (!rawUrl) {
-                testConnResult.style.color = '#f87171';
-                testConnResult.innerText = 'API 地址不能为空';
-                return;
-            }
-
-            const cipher = getStoredCipher();
-            let adminPwdToUse = '';
-            let readonlyPwdToUse = '';
-
-            if (!cipher) {
-                // 首次配置
-                adminPwdToUse = settingPasswordInput.value.trim();
-                if (!adminPwdToUse) {
-                    unlockMsg.style.color = '#f87171';
-                    unlockMsg.innerText = '首次配置必须设置管理密码！';
-                    settingPasswordInput.focus();
-                    return;
-                }
-                readonlyPwdToUse = '';
-            } else {
-                // 管理员修改配置
-                const typedNewAdmin = settingNewAdminPwd ? settingNewAdminPwd.value.trim() : '';
-                const typedNewReadonly = settingNewReadonlyPwd ? settingNewReadonlyPwd.value.trim() : '';
-
-                adminPwdToUse = typedNewAdmin || currentSessionAdminPwd;
-                if (!adminPwdToUse) {
-                    testConnResult.style.color = '#f87171';
-                    testConnResult.innerText = '未能获取管理密码，请重新输入密码解锁';
-                    return;
-                }
-
-                readonlyPwdToUse = typedNewReadonly || currentSessionReadonlyPwd;
-            }
-
-            try {
-                testConnResult.style.color = '#38bdf8';
-                testConnResult.innerText = '正在加密保存配置...';
-
-                let newCipher = '';
-                // 检查是否需要保留原有的 readonlyPayload
-                if (!readonlyPwdToUse && cipher) {
-                    try {
-                        const parsedOld = JSON.parse(atob(cipher));
-                        if (parsedOld.version === 2 && parsedOld.readonly) {
-                            const adminPayload = await CryptoService.encryptRaw(rawUrl, adminPwdToUse);
-                            const finalObj = {
-                                version: 2,
-                                admin: adminPayload,
-                                readonly: parsedOld.readonly
-                            };
-                            newCipher = btoa(JSON.stringify(finalObj));
-                        }
-                    } catch (e) {}
-                }
-
-                if (!newCipher) {
-                    newCipher = await CryptoService.encryptMultiRole(rawUrl, adminPwdToUse, readonlyPwdToUse);
-                }
-
-                localStorage.setItem('llm_encrypted_payload', newCipher);
-                localStorage.removeItem('llm_base_url');
-
-                currentSessionAdminPwd = adminPwdToUse;
-                if (readonlyPwdToUse) currentSessionReadonlyPwd = readonlyPwdToUse;
-
-                window.localLLMClient.saveSettings({ baseUrl: rawUrl });
-                sessionStorage.setItem('llm_active_url', rawUrl);
-                sessionStorage.setItem('llm_user_role', 'admin');
-
-                isSettingsUnlocked = true;
-                currentUserRole = 'admin';
-                updateSettingsModalView();
-
-                testConnResult.style.color = '#34d399';
-                testConnResult.innerText = '✅ API 配置与双权限密码已通过 AES-256 加密保存！';
-                await checkServerStatus();
-            } catch (err) {
-                testConnResult.style.color = '#f87171';
-                testConnResult.innerText = '❌ 加密保存失败: ' + err.message;
-            }
-        });
-
         testConnectionBtn.addEventListener('click', async () => {
-            testConnResult.style.color = '#38bdf8';
-            testConnResult.innerText = '正在测试连接中，请稍候...';
-
-            if (isSettingsUnlocked) {
-                if (currentUserRole === 'admin') {
-                    const url = settingBaseUrl.value.trim();
-                    if (!url) {
-                        testConnResult.style.color = '#f87171';
-                        testConnResult.innerText = 'API 地址不能为空';
-                        return;
-                    }
-                    window.localLLMClient.saveSettings({ baseUrl: url });
-                }
-            } else {
-                if (!window.localLLMClient.baseUrl) {
-                    testConnResult.style.color = '#f59e0b';
-                    testConnResult.innerText = '🔒 请先在上方输入密码解锁服务；若无密码请联系作者获取，或关闭窗口使用离线功能。';
-                    unlockMsg.style.color = '#f59e0b';
-                    unlockMsg.innerText = '👆 请在此处输入密码解锁服务';
-                    settingPasswordInput.focus();
-                    return;
-                }
-            }
-
-            const res = await window.localLLMClient.checkHealth();
-            if (res.ok) {
-                testConnResult.style.color = '#34d399';
-                testConnResult.innerText = '✅ 模型已连接就绪！';
-                await checkServerStatus();
-            } else {
-                testConnResult.style.color = '#f87171';
-                testConnResult.innerText = '模型连接失败，请确认后端服务运行正常，或与作者联系。';
-            }
-        });
-
-        resetSettingsBtn.addEventListener('click', () => {
-            if (!confirm('确定要清除所有 API 地址加密配置吗？')) return;
-            localStorage.removeItem('llm_encrypted_payload');
-            localStorage.removeItem('llm_base_url');
-            sessionStorage.removeItem('llm_active_url');
-            sessionStorage.removeItem('llm_user_role');
-            window.localLLMClient.baseUrl = '';
-            currentSessionAdminPwd = '';
-            currentSessionReadonlyPwd = '';
-            isSettingsUnlocked = false;
-            currentUserRole = '';
-            updateSettingsModalView();
-            testConnResult.style.color = '#94a3b8';
-            testConnResult.innerText = '已清除所有本地加密配置';
-            checkServerStatus();
-        });
-
-        copyCipherBtn.addEventListener('click', () => {
-            cipherOutputText.select();
-            navigator.clipboard.writeText(cipherOutputText.value).then(() => {
-                const oldText = copyCipherBtn.innerText;
-                copyCipherBtn.innerText = '✅ 已复制！请运行 sync_api 提交';
-                setTimeout(() => copyCipherBtn.innerText = oldText, 2500);
-            });
+            await runConnectionTest({ autoCloseOnSuccess: false });
         });
 
         if (navMuteBtn) {
