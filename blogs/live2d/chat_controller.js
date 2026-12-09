@@ -566,8 +566,11 @@ const DEFAULT_SYSTEM_PROMPT =
   用户：你真的是活了几千年的神明吗？
   星彩：神明吗……倒不如说是一个侥幸拥有了无尽岁月、在时空停滞的永夜里拼命寻找真理的普通人罢了（微笑）。我有生成物质的能力，甚至在尝试创造人造生命，比如……你？（眨眼）哈哈，逗你玩的啦。漫长时光里，唯有对科学的探索与此时听见你的声音，才让我觉得这片荒芜有了意义（点头）。`;
 
-// 已加密的服务端接入配置（运行时自动解算，源码中不保留明文地址）
-const ENCRYPTED_SERVICE_ENDPOINT = 'RkvoHjCMjmp26uKP3HCQCgEniuarR7rTl8x7ekQEKEF+b9GiGnrjpMAw/BVL53S/GpA=';
+// 已加密的服务端接入配置列表（运行时自动解算并并发探测可用节点，源码中不保留明文地址）
+const ENCRYPTED_SERVICE_ENDPOINTS = [
+    'RkvoHjCMjmp26uKP3HCQCgEniuarR7rTl8x7ekQEKEF+b9GiGnrjpMAw/BVL53S/GpA=',
+    'w+jVdvxztY/SmA/ysZQQYvgjJjv8YR3dgbqTWkvUApVOACWSuNbXBo7QzrnyoA=='
+];
 
 /**
  * 解算硬编码的加密模型服务地址
@@ -621,8 +624,10 @@ class LocalLLMClient {
     }
 
     loadSettings() {
-        const rawUrl = decodeServiceEndpoint(ENCRYPTED_SERVICE_ENDPOINT);
-        this.baseUrl = rawUrl ? rawUrl.replace(/\/+$/, '') : '';
+        this.endpoints = ENCRYPTED_SERVICE_ENDPOINTS
+            .map(payload => decodeServiceEndpoint(payload).replace(/\/+$/, ''))
+            .filter(Boolean);
+        this.baseUrl = this.endpoints[0] || '';
         this.apiBaseUrl = this.baseUrl.endsWith('/v1') ? this.baseUrl : `${this.baseUrl}/v1`;
         this.protocol = 'openai';
 
@@ -692,31 +697,37 @@ class LocalLLMClient {
         };
     }
 
-    /**
-     * 检测大模型服务健康状态（自适应 /v1、根路径代理与 Ollama 原生接口）
-     */
-    async checkHealth() {
-        if (!this.baseUrl) {
-            return { ok: false, error: '未配置大模型服务地址' };
-        }
-        const candidates = this.baseUrl.endsWith('/v1')
-            ? [{ url: `${this.baseUrl}/models`, apiBase: this.baseUrl, protocol: 'openai', kind: 'openai' }]
+    async _probeSingleEndpoint(baseUrl, outerSignal) {
+        const candidates = baseUrl.endsWith('/v1')
+            ? [{ url: `${baseUrl}/models`, apiBase: baseUrl, protocol: 'openai', kind: 'openai' }]
             : [
-                { url: `${this.baseUrl}/v1/models`, apiBase: `${this.baseUrl}/v1`, protocol: 'openai', kind: 'openai' },
-                { url: `${this.baseUrl}/models`, apiBase: this.baseUrl, protocol: 'openai', kind: 'openai' },
-                { url: `${this.baseUrl}/api/tags`, apiBase: this.baseUrl, protocol: 'ollama', kind: 'ollama' }
+                { url: `${baseUrl}/v1/models`, apiBase: `${baseUrl}/v1`, protocol: 'openai', kind: 'openai' },
+                { url: `${baseUrl}/models`, apiBase: baseUrl, protocol: 'openai', kind: 'openai' },
+                { url: `${baseUrl}/api/tags`, apiBase: baseUrl, protocol: 'ollama', kind: 'ollama' }
             ];
 
         let lastError = '连接失败';
         for (const cand of candidates) {
-            const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 3500);
+            if (outerSignal && outerSignal.aborted) {
+                throw new Error('探测已取消');
+            }
+            const reqController = new AbortController();
+            const onOuterAbort = () => reqController.abort();
+            if (outerSignal) {
+                outerSignal.addEventListener('abort', onOuterAbort, { once: true });
+            }
+            const timeoutId = setTimeout(() => reqController.abort(), 3500);
+
             try {
                 const res = await fetch(cand.url, {
                     method: 'GET',
-                    signal: controller.signal
+                    signal: reqController.signal
                 });
                 clearTimeout(timeoutId);
+                if (outerSignal) {
+                    outerSignal.removeEventListener('abort', onOuterAbort);
+                }
+
                 if (res.ok) {
                     const data = await res.json();
                     const list = cand.kind === 'ollama' ? data?.models : data?.data;
@@ -725,21 +736,78 @@ class LocalLLMClient {
                         continue;
                     }
                     const ids = list.map(m => cand.kind === 'ollama' ? m.name : m.id).filter(Boolean);
-                    this._matchAndSaveModel(ids);
-                    this.apiBaseUrl = cand.apiBase;
-                    this.protocol = cand.protocol;
-                    return { ok: true, models: list };
+                    return {
+                        baseUrl,
+                        apiBase: cand.apiBase,
+                        protocol: cand.protocol,
+                        models: list,
+                        ids
+                    };
                 }
                 lastError = 'HTTP ' + res.status;
                 if (res.status !== 404) {
-                    return { ok: false, error: lastError };
+                    throw new Error(lastError);
                 }
             } catch (err) {
                 clearTimeout(timeoutId);
-                return { ok: false, error: err.message };
+                if (outerSignal) {
+                    outerSignal.removeEventListener('abort', onOuterAbort);
+                }
+                throw err;
             }
         }
-        return { ok: false, error: lastError };
+        throw new Error(lastError);
+    }
+
+    /**
+     * 并发检索所有预设服务地址，自动选定并锁定首个连通的可用节点
+     */
+    async checkHealth() {
+        const targets = (this.endpoints && this.endpoints.length > 0)
+            ? this.endpoints
+            : (this.baseUrl ? [this.baseUrl] : []);
+        if (targets.length === 0) {
+            return { ok: false, error: '未配置大模型服务地址' };
+        }
+
+        const controllers = targets.map(() => new AbortController());
+        const probes = targets.map((endpoint, idx) =>
+            this._probeSingleEndpoint(endpoint, controllers[idx].signal)
+        );
+
+        try {
+            const winner = await new Promise((resolve, reject) => {
+                let remaining = probes.length;
+                let lastError = '连接失败';
+                let settled = false;
+
+                probes.forEach((p, winIdx) => {
+                    p.then((result) => {
+                        if (settled) return;
+                        settled = true;
+                        controllers.forEach((ctrl, idx) => {
+                            if (idx !== winIdx) ctrl.abort();
+                        });
+                        resolve(result);
+                    }).catch((err) => {
+                        if (settled) return;
+                        lastError = (err && err.message) ? err.message : '连接失败';
+                        remaining--;
+                        if (remaining === 0) {
+                            reject(new Error(lastError));
+                        }
+                    });
+                });
+            });
+
+            this.baseUrl = winner.baseUrl;
+            this.apiBaseUrl = winner.apiBase;
+            this.protocol = winner.protocol;
+            this._matchAndSaveModel(winner.ids);
+            return { ok: true, models: winner.models };
+        } catch (err) {
+            return { ok: false, error: err.message || '连接失败' };
+        }
     }
 
     /**
