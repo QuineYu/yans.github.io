@@ -4,6 +4,75 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>星彩 Live2D - AI 版</title>
+    <!-- 打开网页即刻并行预加载核心脚本与 Live2D 模型全部资产，不等待 window.load 或连接检测 -->
+    <link rel="preload" as="script" href="../../Core/live2dcubismcore.min.js">
+    <link rel="preload" as="script" href="./chat_controller.js">
+    <link rel="modulepreload" crossorigin href="../../assets/index-4PtOunvL.js?v=6">
+    <script>
+        window.hideLive2DBackground = true;
+        window.hideLive2DGear = true;
+        window.skipLive2DMocConsistencyCheck = true;
+        var initIsNarrow = window.innerWidth <= 768;
+        window.live2dModelScale = initIsNarrow ? (window.innerWidth <= 480 ? 0.76 : 0.82) : 0.9;
+
+        (function preloadXingcaiModel() {
+            if (typeof fetch !== 'function') return;
+            var base = '../../Resources/xingcai/';
+            var bufCache = window.__live2dPreloadCache = window.__live2dPreloadCache || {};
+            var texCache = window.__live2dTexturePreload = window.__live2dTexturePreload || {};
+            var abs = function (p) { return new URL(p, location.href).href; };
+            var fetchBuf = function (p, fallback) {
+                var u = abs(p);
+                bufCache[u] = fetch(p).then(function (r) {
+                    if (r.ok) return r.arrayBuffer();
+                    throw new Error('HTTP ' + r.status);
+                }).catch(function () {
+                    return fallback ? fetch(fallback).then(function (r2) {
+                        return r2.ok ? r2.arrayBuffer() : new ArrayBuffer(0);
+                    }).catch(function () { return new ArrayBuffer(0); }) : new ArrayBuffer(0);
+                });
+            };
+
+            fetchBuf(base + 'xingcai.model3.json');
+            if (typeof DecompressionStream === 'function') {
+                fetchBuf(base + 'xingcai.moc3.gz', base + 'xingcai.moc3');
+            } else {
+                fetchBuf(base + 'xingcai.moc3');
+            }
+            fetchBuf(base + 'xingcai.physics3.json');
+            fetchBuf(base + 'expressions/jacket.exp3.json');
+            fetchBuf(base + 'expressions/skirt1.exp3.json');
+            fetchBuf(base + 'expressions/skirt2.exp3.json');
+
+            var canWebp = false;
+            try {
+                canWebp = document.createElement('canvas').toDataURL('image/webp').indexOf('data:image/webp') === 0;
+            } catch (e) {}
+            var pngRel = base + 'xingcai.2048/texture_00.png';
+            var webpRel = base + 'xingcai.2048/texture_00.webp';
+            texCache[abs(pngRel)] = new Promise(function (resolve, reject) {
+                var img = new Image();
+                var triedFallback = false;
+                img.decoding = 'async';
+                img.onload = function () {
+                    if (img.decode) {
+                        img.decode().then(function () { resolve(img); }, function () { resolve(img); });
+                    } else {
+                        resolve(img);
+                    }
+                };
+                img.onerror = function () {
+                    if (!triedFallback && canWebp) {
+                        triedFallback = true;
+                        img.src = pngRel;
+                    } else {
+                        reject(new Error('Texture load failed'));
+                    }
+                };
+                img.src = canWebp ? webpRel : pngRel;
+            });
+        })();
+    </script>
     <style>
         /* ==========================================================================
            🎨 外观与交互定制接口 (Customization Interface)
@@ -1014,9 +1083,7 @@
             left: 0;
             width: 100vw;
             height: 100vh;
-            background: rgba(0, 0, 0, 0.5);
-            backdrop-filter: blur(6px);
-            -webkit-backdrop-filter: blur(6px);
+            background: rgba(0, 0, 0, 0.25);
             z-index: 100;
             display: none;
             align-items: center;
@@ -1271,22 +1338,12 @@
         }
     </style>
 
-    <!-- 配置标志：隐藏 WebGL 内部背景图与齿轮，使画布透明显示 background.jpg；设置模型缩放 -->
-    <script>
-        window.hideLive2DBackground = true;
-        window.hideLive2DGear = true;
-        // 移动端视口自适应缩放比例
-        var initIsNarrow = window.innerWidth <= 768;
-        window.live2dModelScale = initIsNarrow ? (window.innerWidth <= 480 ? 0.76 : 0.82) : 0.9;
-    </script>
-
-    <!-- Live2D Cubism Core & 依赖 -->
-    <script src="../../Core/corejs-bundle.min.js"></script>
-    <script src="../../Core/live2dcubismcore.js"></script>
+    <!-- Live2D Cubism Core (生产压缩版，defer 不阻塞 HTML 解析) -->
+    <script defer src="../../Core/live2dcubismcore.min.js"></script>
     <!-- 控制器与动作引擎 -->
-    <script src="./chat_controller.js"></script>
+    <script defer src="./chat_controller.js"></script>
     <!-- Live2D WebGL 渲染管线 -->
-    <script type="module" crossorigin src="../../assets/index-4PtOunvL.js?v=5"></script>
+    <script type="module" crossorigin src="../../assets/index-4PtOunvL.js?v=6"></script>
 </head>
 
 <body>
@@ -3059,7 +3116,7 @@
         function initModelInteraction() {
             const canvas = document.querySelector('canvas');
             if (!canvas) {
-                setTimeout(initModelInteraction, 400);
+                setTimeout(initModelInteraction, 100);
                 return;
             }
 
