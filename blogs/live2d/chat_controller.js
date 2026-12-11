@@ -568,8 +568,7 @@ const DEFAULT_SYSTEM_PROMPT =
 
 // 已加密的服务端接入配置列表（运行时自动解算并并发探测可用节点，源码中不保留明文地址）
 const ENCRYPTED_SERVICE_ENDPOINTS = [
-    'RkvoHjCMjmp26uKP3HCQCgEniuarR7rTl8x7ekQEKEF+b9GiGnrjpMAw/BVL53S/GpA=',
-    'w+jVdvxztY/SmA/ysZQQYvgjJjv8YR3dgbqTWkvUApVOACWSuNbXBo7QzrnyoA=='
+    'xGU93DisGEIkTu001kZNv6WUQBu1HIpwSRNAD2f2kOxmBrC9ViEAAiRg7F8='
 ];
 
 /**
@@ -716,7 +715,7 @@ class LocalLLMClient {
             if (outerSignal) {
                 outerSignal.addEventListener('abort', onOuterAbort, { once: true });
             }
-            const timeoutId = setTimeout(() => reqController.abort(), 3500);
+            const timeoutId = setTimeout(() => reqController.abort(), 18000);
 
             try {
                 const res = await fetch(cand.url, {
@@ -752,6 +751,10 @@ class LocalLLMClient {
                 clearTimeout(timeoutId);
                 if (outerSignal) {
                     outerSignal.removeEventListener('abort', onOuterAbort);
+                }
+                if (err && err.name === 'AbortError' && !(outerSignal && outerSignal.aborted)) {
+                    lastError = '请求超时';
+                    continue;
                 }
                 throw err;
             }
